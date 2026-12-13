@@ -1,0 +1,370 @@
+# Vector Module - Module 1
+#Provides Functions Useful For Dealing With Vectors
+#Functions - find(), stack_reverse(), queue_reverse(), contains(), copy(), lower_bound(), upper_bound(), remove(), insert(), help().
+
+#source-code
+bypass::warning(datatype, message=none)
+
+public fn find(vec, target)
+let result = -1
+let i = 0
+traverse item : vec
+if item == target then let result = i
+if item == target then break
+let i = math i+1
+traverse end
+return result
+fn end
+
+public fn stack_reverse(vec)
+let reverse = []
+traverse item : vec
+let a = vec.pop
+reverse.push(a)
+traverse end
+return reverse
+fn end
+
+public fn queue_reverse(vec)
+let size = vec.size
+let st = []
+traverse i=0, i<size, i+=1
+let a = vec.pop
+st.push(a)
+traverse end
+traverse i=0, i<size, i+=1
+let a = st.pop
+vec.push(a)
+traverse end
+return vec
+fn end
+
+public fn contains(vec, target)
+let result = false
+traverse item : vec
+if item == target then let result = true
+if item == target then break
+traverse end
+return result
+fn end
+
+public fn copy(vec)
+return vec
+fn end
+
+public fn lower_bound(vec, target)
+let result = -1
+let i = 0
+traverse item : vec
+if item >= target then let result = i
+if item >= target then break
+let i = math i+1
+traverse end
+return result
+fn end
+
+public fn upper_bound(vec, target)
+let result = -1
+let i = 0
+traverse item : vec
+if item > target then let result = i
+if item > target then break
+let i = math i+1
+traverse end
+return result
+fn end
+
+public fn remove(vec, target)
+let result = []
+let removed = false
+traverse item : vec
+if item == target then let removed = true
+if item != target then result.push(item)
+traverse end
+return result
+fn end
+
+public fn insert(vec, value, index)
+let result = []
+let i = 0
+let inserted = false
+traverse item : vec
+if i == index then let result.push(value)
+if i == index then let inserted = true
+result.push(item)
+let i = math i+1
+traverse end
+if inserted == false then result.push(value)
+return result
+fn end
+
+public fn help
+print Vector Module Help
+print Available Functions In Vector Module - find(), stack_reverse(), queue_reverse(), contains(), copy(), lower_bound(), upper_bound(), remove(), insert(), help().
+print Help End
+fn end
+
+# String Module - Module 2
+# Standard string utilities backed by Quark native string functions.
+# Import with: import string
+# Call with:   call string::upper("hello")
+
+public fn upper(text)
+    return native.upper(text)
+fn end
+
+public fn lower(text)
+    return native.lower(text)
+fn end
+
+public fn length(text)
+    return native.length(text)
+fn end
+
+public fn reverse(text)
+    return native.reverse(text)
+fn end
+
+public fn contains(text, part)
+    return native.contains(text, part)
+fn end
+
+public fn starts_with(text, part)
+    return native.starts_with(text, part)
+fn end
+
+public fn ends_with(text, part)
+    return native.ends_with(text, part)
+fn end
+
+public fn replace(text, old, new)
+    return native.replace(text, old, new)
+fn end
+
+public fn trim(text)
+    return native.trim(text)
+fn end
+
+public fn ltrim(text)
+    return native.ltrim(text)
+fn end
+
+public fn rtrim(text)
+    return native.rtrim(text)
+fn end
+
+public fn split(text, separator)
+    return native.split(text, separator)
+fn end
+
+public fn join(separator, values)
+    return native.join(separator, values)
+fn end
+
+public fn find(text, part)
+    return native.find(text, part)
+fn end
+
+public fn substring(text, start, end)
+    return native.substring(text, start, end)
+fn end
+
+public fn repeat(text, count)
+    return native.repeat(text, count)
+fn end
+
+public fn help()
+    print Quark String Module
+    print "Functions:"
+    print "  upper(text)                  - Convert to uppercase"
+    print "  lower(text)                  - Convert to lowercase"
+    print "  length(text)                 - Number of characters"
+    print "  reverse(text)                - Reverse a string"
+    print "  contains(text, part)          - Check for substring"
+    print "  starts_with(text, part)       - Check prefix"
+    print "  ends_with(text, part)         - Check suffix"
+    print "  replace(text, old, new)       - Replace all matches"
+    print "  trim(text)                    - Remove whitespace at both ends"
+    print "  ltrim(text)                   - Remove leading whitespace"
+    print "  rtrim(text)                   - Remove trailing whitespace"
+    print "  split(text, separator)        - Split into a vector/list"
+    print "  join(separator, values)        - Join a vector/list"
+    print "  find(text, part)              - Index of first match, or -1"
+    print "  substring(text, start, end)    - Slice from start to end (exclusive)"
+    print "  repeat(text, count)            - Repeat text count times"
+fn end
+
+# Math Module - Module 3
+# Standard mathematical functions and constants backed by Quark native math functions.
+
+public fn sqrt(x)
+    return native.sqrt(x)
+fn end
+
+public fn sin(x)
+    return native.sin(x)
+fn end
+
+public fn cos(x)
+    return native.cos(x)
+fn end
+
+public fn tan(x)
+    return native.tan(x)
+fn end
+
+public fn asin(x)
+    return native.asin(x)
+fn end
+
+public fn acos(x)
+    return native.acos(x)
+fn end
+
+public fn atan(x)
+    return native.atan(x)
+fn end
+
+public fn atan2(y, x)
+    return native.atan2(y, x)
+fn end
+
+public fn sinh(x)
+    return native.sinh(x)
+fn end
+
+public fn cosh(x)
+    return native.cosh(x)
+fn end
+
+public fn tanh(x)
+    return native.tanh(x)
+fn end
+
+public fn log(x)
+    return native.log(x)
+fn end
+
+public fn log10(x)
+    return native.log10(x)
+fn end
+
+public fn log2(x)
+    return native.log2(x)
+fn end
+
+public fn exp(x)
+    return native.exp(x)
+fn end
+
+public fn pow(x, y)
+    return native.pow(x, y)
+fn end
+
+public fn floor(x)
+    return native.floor(x)
+fn end
+
+public fn ceil(x)
+    return native.ceil(x)
+fn end
+
+public fn fabs(x)
+    return native.fabs(x)
+fn end
+
+public fn factorial(x)
+    return native.factorial(x)
+fn end
+
+public fn gcd(x, y)
+    return native.gcd(x, y)
+fn end
+
+public fn degrees(x)
+    return native.degrees(x)
+fn end
+
+public fn radians(x)
+    return native.radians(x)
+fn end
+
+public fn pi
+return native.pi
+fn end
+
+public fn tau
+return native.tau
+fn end
+
+public fn inf
+return native.inf
+fn end
+
+public fn e
+return native.e
+fn end
+
+public fn help()
+    print Quark Math Module
+    print 
+    print Constants:
+    print "  pi, e, tau, inf"
+    print 
+    print Functions:
+    print   sqrt(x)          - Square root
+    print   sin(x)           - Sine (radians)
+    print   cos(x)           - Cosine (radians)
+    print   tan(x)           - Tangent (radians)
+    print   asin(x)          - Inverse sine
+    print   acos(x)          - Inverse cosine
+    print   atan(x)          - Inverse tangent
+    print   atan2(y, x)      - Angle from y and x
+    print   sinh(x)          - Hyperbolic sine
+    print   cosh(x)          - Hyperbolic cosine
+    print   tanh(x)          - Hyperbolic tangent
+    print   log(x)           - Natural logarithm
+    print   log10(x)         - Base-10 logarithm
+    print   log2(x)          - Base-2 logarithm
+    print   exp(x)           - e raised to x
+    print   pow(x, y)        - x raised to y
+    print   floor(x)         - Round down
+    print   ceil(x)          - Round up
+    print   fabs(x)          - Absolute value
+    print   factorial(x)     - Factorial
+    print   gcd(x, y)        - Greatest common divisor
+    print   degrees(x)       - Radians to degrees
+    print   radians(x)       - Degrees to radians
+    print   pi               - Returns the value of pi
+    print   tau              - Returns the value of tau
+    print   e                - Returns the value of e
+    print   inf              - Returns the value of infinity
+fn end
+
+# Char Module - Module 4
+#Provides Official Quark Derived Datatype-1 - char
+#Functions - assign(), ischar()
+
+#source-code
+#bypass::type(char, message=none)
+
+let charset = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z','a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j','k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't','u', 'v', 'w', 'x', 'y', 'z']
+
+public fn assign(char1)
+let ischar = false
+traverse i : charset
+if i == char1 then let ischar = true
+traverse end
+if ischar == true then return type char
+if ischar == true then return char1
+if ischar != true then error The Parameters Of assign() Only Accepts Character Values
+fn end
+
+public fn ischar(char1)
+let ischar = false
+traverse i : charset
+if i == char1 then let ischar = true
+traverse end
+if ischar == true then return true
+if ischar != true then return false
+fn end

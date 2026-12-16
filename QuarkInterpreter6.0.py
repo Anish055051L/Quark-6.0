@@ -36,8 +36,6 @@ VARIABLE_DERIVED_TYPES = {}
 DECLARED_TYPES = {}
 LAST_CALL_DERIVED_TYPE = None
 functions = {}
-# Unqualified names made available by selective and wildcard imports.
-IMPORTED_FUNCTIONS = {}
 CLASS_DEFINITIONS = {}
 function_visibility = {}
 function_parameters = {}
@@ -692,7 +690,7 @@ def safe_substitute(text, local_variables=None):
     def replace_index_chain(match):
         name, chain = match.group(1), match.group(2)
         value = scope.get(name)
-        if not isinstance(value, (QuarkVector, QuarkHashMap)):
+        if not isinstance(value, (QuarkVector, QuarkHashMap, list, tuple, str)):
             return match.group(0)
         indexes = re.findall(r"\(([^()]*)\)", chain)
         try:
@@ -700,6 +698,9 @@ def safe_substitute(text, local_variables=None):
                 index_text = raw_index.strip()
                 for string_index, string_value in enumerate(strings):
                     index_text = index_text.replace(f"__QUARK_STRING_{string_index}__", repr(parse_literal(string_value)))
+                # Index expressions are expressions too: a( n ) must resolve n,
+                # rather than trying to convert the literal character 'n' to int.
+                index_text = safe_substitute(index_text, scope)
                 index = parse_literal(index_text)
                 if isinstance(value, QuarkVector): value = value[int(index)]
                 elif isinstance(value, QuarkHashMap): value = value.get_index(index)
@@ -882,7 +883,7 @@ def _expand_quark_function_calls(expression):
     """
     global LAST_CALL_RESULT
     text = str(expression)
-    call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)\s*\(", text)
+    call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s*\(", text)
     while call_start:
         open_paren = text.find("(", call_start.start())
         depth = 0
@@ -916,7 +917,7 @@ def _expand_quark_function_calls(expression):
         run_code([call_text])
         replacement = repr(LAST_CALL_RESULT)
         text = text[:call_start.start()] + replacement + text[close_paren + 1:]
-        call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)\s*\(", text)
+        call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s*\(", text)
     return text
 
 
@@ -1053,7 +1054,7 @@ def _evaluate_call_argument(argument):
 def _parse_function_call(text):
     """Return (name, argument strings); no parentheses means a legacy zero-argument call."""
     text = text.strip()
-    match = re.fullmatch(r"([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)\s*(?:\((.*)\))?", text)
+    match = re.fullmatch(r"([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s*(?:\((.*)\))?", text)
     if not match:
         raise ValueError("Use call name or call name(argument1, argument2)")
     name, args_text = match.groups()
@@ -1071,9 +1072,6 @@ def resolve_function_name(name, module_name=None):
         namespaced = f"{module_name}::{name}"
         if namespaced in functions:
             return namespaced, False
-    imported_name = IMPORTED_FUNCTIONS.get(name)
-    if imported_name in functions:
-        return imported_name, False
     return name, False
 
 
@@ -1167,6 +1165,8 @@ def _evaluate_quark_value(expression):
         return None
     if expression.startswith("math "):
         return evaluate_expression(expression[5:].strip())
+    if re.fullmatch(r"[A-Za-z_]\w*\s*\[[^\]]+\]", expression):
+        raise SyntaxError("Quark indexing uses parentheses, not square brackets; write name(index).")
     if expression.startswith("call "):
         run_code([expression])
         return LAST_CALL_RESULT
@@ -1307,6 +1307,8 @@ def _evaluate_quark_value(expression):
         return evaluate_expression(expression)
     if expression in variables:
         return variables[expression]
+    if re.fullmatch(r"[A-Za-z_]\w*", expression):
+        raise NameError(f"variable '{expression}' is not defined; quote text as \"{expression}\" or declare it with let")
     return parse_literal(safe_substitute(expression))
 
 
@@ -1576,7 +1578,7 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
             continue
 
         if line.startswith("class "):
-            header = re.fullmatch(r"class\s+([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)(?:\((.*?)\))?", line)
+            header = re.fullmatch(r"class\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)(?:\((.*?)\))?", line)
             if not header:
                 qprint("Class Syntax Error: use class Name(optional_arguments).")
                 line_idx += 1; continue
@@ -1667,8 +1669,7 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
                 qprint(f"Function Access Error: '{requested_name}' is private and cannot be called through module scope.")
                 line_idx += 1
                 continue
-            if (module_name is None and "::" not in requested_name and "::" in full_name
-                    and IMPORTED_FUNCTIONS.get(requested_name) != full_name):
+            if module_name is None and "::" not in requested_name and "::" in full_name:
                 qprint(f"Function Error: '{requested_name}' is not available in this scope.")
                 line_idx += 1
                 continue
@@ -3185,6 +3186,9 @@ def _execute_impl(line):
             qprint("Usage: let variable = value")
             return
         name_part, value_part = map(str.strip, arg.split("=", 1))
+        if re.fullmatch(r"[A-Za-z_]\w*\s*\[[^\]]+\]", value_part):
+            qprint("Syntax Error: Quark indexing uses parentheses, not square brackets; write name(index).")
+            return
         object_field = re.fullmatch(r"([A-Za-z_]\w*)\.([A-Za-z_]\w*)", name_part)
         if object_field:
             obj_name, field_name = object_field.groups()
@@ -3278,6 +3282,9 @@ def _execute_impl(line):
             except Exception as exc:
                 qprint(f"Random Error: {exc}. Expected 'random <min> <max>' or 'random <vector>'. //Found By Quark Diagnostic!")
         else:
+            if re.fullmatch(r"[A-Za-z_]\w*", value_part) and value_part not in variables:
+                qprint(f"Name Error: variable '{value_part}' is not defined. Quote literal text, for example \"{value_part}\".")
+                return
             _assign_quark_value(name_part, parse_literal(safe_substitute(value_part)))
 
     elif cmd == "print":
@@ -3537,13 +3544,6 @@ def _execute_impl(line):
             mod_name = str(resolved_module_name)
         except Exception:
             mod_name = raw_module_name
-
-        # `import module::name` imports one public function into the current
-        # unqualified namespace; `import module::*` imports every public fn.
-        import_member = None
-        member_match = re.fullmatch(r"(.+?)::([A-Za-z_]\w*|\*)", mod_name)
-        if member_match and not re.fullmatch(r"(cpp|c|java|python|js|javascript|rust)::[A-Za-z_]\w*", mod_name, re.I):
-            mod_name, import_member = member_match.groups()
         bridge_match = re.fullmatch(r"(cpp|c|java|python|js|javascript|rust)::([A-Za-z_]\w*)", mod_name, re.I)
         if "::" in mod_name and not bridge_match:
             language = mod_name.split("::", 1)[0]
@@ -3577,29 +3577,8 @@ def _execute_impl(line):
             if os.path.isfile(filename):
                 try:
                     with open(filename, "r", encoding="utf-8") as file:
-                        module_namespace = os.path.basename(mod_name)
-                        if module_namespace.lower().endswith((".qk", ".qm")):
-                            module_namespace = module_namespace[:-3]
-                        run_code(file.readlines(), module_name=module_namespace, source_file=filename)
+                        run_code(file.readlines(), module_name=mod_name.rsplit(".", 1)[0], source_file=filename)
                     loaded = True
-                    if import_member is not None:
-                        if import_member == "*":
-                            exported = [name for name in functions
-                                        if name.startswith(module_namespace + "::")
-                                        and function_visibility.get(name) == "public"]
-                            for exported_name in exported:
-                                short_name = exported_name.rsplit("::", 1)[-1]
-                                IMPORTED_FUNCTIONS[short_name] = exported_name
-                            if not exported:
-                                qprint(f"Import Warning: module '{module_namespace}' has no public functions to wildcard-import.")
-                        else:
-                            exported_name = f"{module_namespace}::{import_member}"
-                            if exported_name not in functions:
-                                qprint(f"Import Error: public function '{import_member}' was not found in module '{module_namespace}'.")
-                            elif function_visibility.get(exported_name) != "public":
-                                qprint(f"Import Error: function '{import_member}' is private and cannot be imported.")
-                            else:
-                                IMPORTED_FUNCTIONS[import_member] = exported_name
                     break
                 except OSError as exc:
                     qprint(f"Import Error: {exc} //Found By Quark Diagnostic!")
@@ -4117,10 +4096,7 @@ call name(args)                Call a function.
 return <value>                Set the function's result; body continues to fn end.
 return type <name>            Attach derived-type metadata to the returned value.
 let result = call name(args)   Store a function result.
-import <module>                Import a .qm/.qk module.
-import module::function        Import one public function for unqualified calls.
-import module::*               Import every public function for unqualified calls.
-`import cpp::name` translates name.cpp.
+import <module>                Import a .qm/.qk module; `import cpp::name` translates name.cpp.
 
 PYTHON
 python print("Hello")         Run a one-line Python statement.

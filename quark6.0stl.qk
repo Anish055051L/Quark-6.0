@@ -11,6 +11,7 @@ print String - Use 'call quark6.0stl::stringhelp' For More Info About This Speci
 print Math - Use 'call quark6.0stl::mathhelp' For More Info About This Specific Module
 print Char - Use 'call quark6.0stl::charhelp' For More Info About This Specific Module
 print Random - Use 'call quark6.0stl::randomhelp' For More Info About This Specific Module
+print QuarkSaviour - Use 'call quark6.0stl::quarksaviourhelp' For More Info About This Specific Module
 fn end
 
 # Vector Module - Module 1
@@ -424,4 +425,78 @@ print randint(a, b) - Returns Random Integer Of The Inclusive Range [a, b]
 print fun() - Returns A Random Number Between -1000 And 1000
 print seed() - Returns A Pseudo-Random Seed Number
 print Random Help End
+fn end
+
+#QuarkSaviour - Functions To Save You Time!
+#All Are Public Functions, Feel Free To Import And Use It
+#Module - 6
+
+public fn input_timed(t, text, val)
+bypass::input(wait t) text -> val
+fn end
+
+public fn disobey
+bypass::error
+bypass::warning
+fn end
+
+public fn datatype_disobey
+bypass::warning(datatype)
+fn end
+
+public fn performance_disobey
+bypass::warning(performance)
+fn end
+
+public fn vector_disobey
+bypass::warning(vector)
+fn end
+
+public fn resetDisobey
+bypass::warning off
+bypass::error off
+fn end
+
+public fn resetdisobey
+bypass::warning off
+bypass::error off
+fn end
+
+public fn reset_disobey
+bypass::warning off
+bypass::error off
+fn end
+
+public fn int_input(text, val)
+bypass::warning(datatype) should be used before using this function for better performance
+input text -> val
+if type val != integer then print Invalid Input, Please Enter A Valid Input!
+if type val != integer then call quarksaviour::int_input(text, val)
+fn end
+
+public fn string_input(text, val)
+bypass::warning(datatype) should be used before using this function for better performance
+input text -> val
+if type val != string then print Invalid Input, Please Enter A Valid Input!
+if type val != string then call quarksaviour::int_input(text, val)
+fn end
+
+public fn bool_input(text, val)
+bypass::warning(datatype) should be used before using this function for better performance
+input text -> val
+if type val != boolean then print Invalid Input, Please Enter A Valid Input!
+if type val != boolean then call quarksaviour::int_input(text, val)
+fn end
+
+public fn general_disobey
+bypass::warning(general)
+fn end
+
+public fn quarksaviourhelp
+print input_timed(t, text, val) - Timed Input
+print Disobey Functions For Bypassing Warnings & Errors Of All Main Types
+print Reset Disobey Functions
+print int_input(), string_input(), bool_input() For Accepting Inputs Of Strictly The Specific Datatype
+print Check The File quark6.0stl.qk For More Info
+print QuarkSaviour Help End
 fn end

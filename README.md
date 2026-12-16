@@ -1,253 +1,469 @@
 # Quark 6.0
+### A Structured, Extensible Programming Environment
 
-Quark is a small, command-oriented programming language with variables, vectors, hashmaps, functions, classes, loops, modules, diagnostics, and an interactive shell. This README is a compact introduction to the interpreter and the bundled standard-library (STL) modules.
+Quark is a command-oriented interpreted language built around readable commands, compact data structures, an interactive shell, and diagnostics that try to explain what went wrong. It combines familiar programming constructs with language-specific tools for testing, translation, runtime overrides, and module-based code.
 
-## 1. Run Quark
+> Quark is an evolving language project. Its interpreter is written in Python; it is not a native-code compiler. The `python` command executes real Python with the current user's permissions, so only run code you trust.
 
-Run the interpreter with Python:
+---
 
-```bash
-python QuarkInterpreter6.0.py
+## Contents
+
+- [Getting started](#getting-started)
+- [A first program](#a-first-program)
+- [Values, variables, and text](#values-variables-and-text)
+- [Expressions and conditions](#expressions-and-conditions)
+- [Vectors and parenthesized indexing](#vectors-and-parenthesized-indexing)
+- [Hashmaps](#hashmaps)
+- [Functions and return values](#functions-and-return-values)
+- [Classes and objects](#classes-and-objects)
+- [Loops and traversal](#loops-and-traversal)
+- [Modules and imports](#modules-and-imports)
+- [The distinctive Quark toolset](#the-distinctive-quark-toolset)
+- [Input, files, and Python interoperability](#input-files-and-python-interoperability)
+- [Native mathematics](#native-mathematics)
+- [Example programs](#example-programs)
+- [Diagnostics and troubleshooting](#diagnostics-and-troubleshooting)
+
+## Getting started
+
+Run the standalone interpreter from a terminal:
+
+```powershell
+py QuarkInterpreter6.0.py
 ```
 
-The interactive prompt is `>>>`. Enter `help` for the command reference and `syntax` for the language guide. A `.qk` source file can be run with `run filename.qk`.
+Run a saved Quark source file from the shell with:
 
-## 2. Built-in session variables
+```quark
+run hello.qk
+```
 
-- `version` — read-only string containing `6.0`.
-- `controlVariable` — mutable variable initialized to `0` every time a new Quark shell session starts. Programs may use it as a general-purpose control/state flag.
+The interactive prompt is `>>>`. Type `help` for the command reference and `syntax` for the language guide. Type `exit` or `stop` to leave the shell.
 
-Example:
+At shell startup, Quark provides:
+
+- `version` — the read-only version string (`6.0`).
+- `controlVariable` — a mutable session variable initialized to `0` on every shell boot.
 
 ```quark
 print version
 print controlVariable
-let controlVariable = 1
+let controlVariable = 7
 print controlVariable
 ```
 
-`controlVariable` is not a reserved keyword; it is an ordinary pre-created variable. Its value is reset on the next shell boot.
-
-## 3. Basic syntax
-
-### Variables and values
+## A first program
 
 ```quark
-let name = "Quark"
-let count = 10
-let active = true
-let items = [4, 2, 8]       # stack-mode vector
-let queue = {}              # queue-mode vector
-let person = <"name":"Ada", "age":16>
-print name, count, active
+let name = "Ada"
+let age = 16
+let next_age = math age + 1
+
+print "Hello", name
+print "Next year you will be", next_age
 ```
 
-Identifiers start with a letter or `_`, may contain digits and `_`, and are case-sensitive. Strings may use single or double quotes. `#` begins a comment line. Values include strings, numbers, booleans, `none`, vectors, hashmaps, and objects.
+Quark statements are command-oriented: `let` assigns, `print` displays, `math` evaluates an expression, and `input` reads user input.
 
-### Math and operators
+## Values, variables, and text
+
+Quark supports integers, floating-point numbers, strings, booleans, `none`, vectors, hashmaps, and class instances.
+
+```quark
+let count = 12
+let ratio = 2.5
+let language = "Quark"
+let enabled = true
+let result = none
+let values = [4, 8, 12]
+let person = <"name":"Ada", "age":16>
+```
+
+Strings can use either single or double quotes. Use quotes when you mean literal text. `#` starts a comment.
+
+```quark
+let greeting = "Hello, Quark"
+let punctuation = '!'
+print greeting, punctuation
+```
+
+## Expressions and conditions
+
+Use `math` for arithmetic expressions:
 
 ```quark
 let total = math 12 * 3 + 4
 let remainder = math 17 % 5
-if total >= 40 and remainder == 2 then print "yes"
+let power = math 2 ** 8
+print total, remainder, power
 ```
 
-Arithmetic: `+ - * / // % **`  
-Comparisons: `== != < <= > >=`  
-Boolean operators: `and or not`  
-Use parentheses for grouping. `math` evaluates an expression; it does not print it automatically.
-
-### Printing and input
+Supported arithmetic operators include `+`, `-`, `*`, `/`, `//`, `%`, and `**`. Comparisons include `==`, `!=`, `<`, `<=`, `>`, and `>=`. Boolean operators include `and`, `or`, and `not`.
 
 ```quark
-print "Hello", name
-input "Your age?" -> age
+if total >= 40 then print "large total"
+if remainder == 2 and enabled then print "condition met"
 ```
 
-`input -> name` reads input without a prompt. `to_string(value)` and `to_int(value)` convert values.
+The expression evaluator uses a restricted syntax rather than unrestricted Python `eval` for ordinary Quark arithmetic.
 
-### Vectors
+## Vectors and parenthesized indexing
 
-`[]` creates a stack-mode vector; `{}` creates a queue-mode vector.
+Quark has two vector modes:
+
+- `[ ... ]` creates a stack-mode vector.
+- `{ ... }` creates a queue-mode vector.
 
 ```quark
-let values = [8, 3, 5]
-values.push(2)
-values.sort
-print values.peek
-print values.pop
+let stack = [10, 20, 30]
+let queue = {"first", "second", "third"}
+
+stack.push(40)
+print stack.peek
+print stack.pop
+print queue.front
+print queue.pop
 ```
 
-Common operations include `push`, `pop`, `peek`, `insert`, `remove`, `find`, `count`, `sort`, `front`, `back`, and `size` (availability depends on the operation/mode). Stack `pop`/`peek` use the end; queue `pop`/`peek` use the front. Vector indexing uses `values(index)`.
+Common operations include `push`, `pop`, `peek`, `size`, `min`, `max`, `sort`, `front`, `back`, `push_front`, and `pop_back` where applicable. Stack `pop`/`peek` operate on the end; queue `pop`/`peek` operate on the front.
 
-### Hashmaps
-
-Hashmaps use `<key:value>` syntax and preserve insertion order:
+**Indexing uses parentheses.** A variable may be used as the index, and indexing can be chained:
 
 ```quark
-let user = <"name":"Ada", "score":42>
-print user("name")
-user.push("level":2)
-user.remove("score")
+let values = [10, 20, 30]
+let index = 1
+print values(index)       # 20
+
+let words = ["Quark", "Python"]
+print words(0)(2)         # character at index 2 of the first string
 ```
 
-Use `map("key")` for key access and `map(index)` for insertion-position access. Nested vectors/maps can be indexed in chains such as `data(0)(2)`.
+Strings support integer indexing too. Indexing is zero-based. Square brackets are for vector literals, not indexing: use `values(index)`, not `values[index]`.
 
-### Conditions and loops
+Existing vector elements can be updated using parenthesized indexing:
 
 ```quark
-if count > 5 then print "large"
+let values = [5, 10, 15]
+let position = 1
+let values(position) = 99
+print values
+```
 
-go loop count > 0
-    print count
-    let count = math count - 1
+## Hashmaps
+
+Hashmaps use `<key:value>` syntax and preserve insertion order.
+
+```quark
+let profile = <"name":"Ada", "score":42>
+print profile("name")
+profile.push("level":2)
+profile.remove("score")
+print profile
+```
+
+Useful operations include `push`, `insert`, `remove`, `find`, `count`, and `sort`. `map("key")` accesses a value by key; `map(index)` accesses an entry by insertion position. Nested vectors and hashmaps can be indexed in chains such as `data(0)(2)`.
+
+## Functions and return values
+
+Functions are private by default. Use `public fn` when a function should be callable through a module namespace.
+
+```quark
+public fn square(number)
+    return math number * number
+fn end
+
+let answer = call square(9)
+print answer
+```
+
+`return` records a function's result. `return type <type>` can attach derived-type metadata to a returned value.
+
+```quark
+fn describe(value)
+    print "The value is", value
+    return value
+fn end
+
+let saved = call describe(25)
+```
+
+Call functions using `call name(arguments)`. A function can also be called with no arguments using `call name`.
+
+## Classes and objects
+
+Quark supports class declarations, constructors, instance fields, and methods. `_init` is the constructor; `_self` refers to the current instance inside a method. Methods are private unless declared `public`.
+
+```quark
+class Counter(start)
+    fn _init(start)
+        let _self.value = start
+    fn end
+
+    public fn increase(amount)
+        let _self.value = math _self.value + amount
+        return _self.value
+    fn end
+
+    public fn current()
+        return _self.value
+    fn end
+class end
+
+let counter = Counter(10)
+call counter.increase(5)
+print call counter.current()
+print type counter
+```
+
+Objects support field reads, field assignment, indexed fields, and method calls. Object type display identifies the Quark class.
+
+## Loops and traversal
+
+`go loop` repeats while its condition is true. `game loop` remains an alias.
+
+```quark
+let n = 1
+go loop n <= 5
+    print n
+    let n = math n + 1
 loop end
+```
 
-traverse i=0, i<5, i+=1
+Use `break` to leave the nearest loop and `continue` to skip to its next iteration.
+
+Numeric traversal:
+
+```quark
+traverse i=0, i<5 i+=1
     print i
 traverse end
 ```
 
-A collection loop is also supported:
+Vector traversal:
 
 ```quark
-traverse item : items
-    print item
+let names = ["Ada", "Grace", "Edsger"]
+traverse name : names
+    print name
 traverse end
 ```
 
-Use `break` to leave the nearest loop and `continue` to move to its next iteration. `game loop` is an alias for `go loop`.
+## Modules and imports
 
-### Functions
+Quark can load `.qk` and `.qm` modules. Module functions are called through their namespace, and only public functions are available through qualified calls.
 
 ```quark
-fn square(n)
-    return math n * n
-fn end
-
-let answer = call square(6)
-print answer
+import geometry
+let area = call geometry::circle_area(3)
+print area
 ```
 
-Use `public fn` for a function intended to be called through a module. Functions end with `fn end`; return values use `return`.
+A module can keep helper functions private and expose only its intended public interface. The interpreter also supports language-bridge imports such as `import cpp::helpers`, which translates a supported source file before loading its functions.
 
-### Classes
+## The distinctive Quark toolset
+
+This is where Quark deliberately goes beyond a minimal scripting syntax.
+
+### `test` — structural checks and smoke testing
 
 ```quark
-class Point
-    fn _init(x, y)
-        let _self.x = x
-        let _self.y = y
+test program.qk
+test local calculate
+```
+
+`test` checks source structure, loads declarations, and runs bounded deterministic smoke probes where possible. It reports observed execution information, including the slowest tested runtime. This is useful feedback, not a proof of correctness or a mathematically guaranteed worst-case complexity measurement. Test code can still have side effects if it calls code that performs them.
+
+### `translate` — Include-Or-Skip source translation
+
+```quark
+translate[code] solution.cpp
+translate[run] solution.cpp
+translate solution.cpp
+```
+
+- `translate[code]` displays translated Quark source.
+- `translate[run]` translates and executes it.
+- Bare `translate` displays the translation and then runs it.
+
+The translator uses an **Include-Or-Skip** approach: it converts constructs it recognizes and skips unsupported constructs when partial conversion would be misleading or unsafe. It supports a subset of C, C++, Java, Python, JavaScript, and Rust syntax. It is not a complete compiler for those languages. Complex templates, pointers, arbitrary class systems, and advanced control flow may not translate.
+
+### `bypass` — deliberate runtime overrides
+
+`bypass` changes selected interpreter behaviours for the current session or a single statement. It is intended for controlled experimentation and compatibility, not for concealing bugs.
+
+Examples:
+
+```quark
+bypass::error
+bypass::error off
+bypass::warning(vector)
+bypass::input(line)
+bypass::input(highlight)
+bypass::underscorefn(print)
+bypass::underscorefn off
+```
+
+Diagnostic bypasses can suppress all errors or warnings of a level, or only a chosen category. Input bypasses can select line, terminal-token, or string input modes and enable input highlighting. Underscore-function bypasses restore original keyword behaviour after a custom keyword override has been activated.
+
+A bypass can also be applied to one statement:
+
+```quark
+bypass::error(math) math 10 / 0
+```
+
+Use `off` or `reset` to restore normal reporting. Suppressing diagnostics does not repair the underlying problem.
+
+### `error` and `warning` — diagnostics from your own programs
+
+Programs can emit their own diagnostic messages:
+
+```quark
+error "Configuration file is missing"
+warning "Using default settings"
+```
+
+These are useful for reporting application-level problems in a consistent style. User-authored diagnostics are labelled as unverified; they are not automatically proof that a runtime fault occurred.
+
+### `test`, `translate`, and diagnostics together
+
+A practical development loop is:
+
+1. Write a `.qk` module or program.
+2. Run it with `run`.
+3. Use `test` to check structure and perform smoke probes.
+4. Use `translate[code]` to inspect converted source before running it.
+5. Fix errors using the diagnostic category and hint, rather than suppressing the message with `bypass`.
+
+## Input, files, and Python interoperability
+
+Input can be read with a prompt and stored in a variable:
+
+```quark
+input "What is your name?" -> name
+print "Hello", name
+```
+
+`input -> name` reads without a custom prompt. `read input <file>` reads the first token from a file. `bypass::input(line|string|terminal)` selects alternate input modes.
+
+File commands include `read`, `write`, and `append`:
+
+```quark
+let contents = read "notes.txt"
+write "notes.txt" "Quark notes"
+append "notes.txt" "More notes"
+```
+
+Quark can also run Python source:
+
+```quark
+python print("Hello from Python")
+python helper.py
+```
+
+Python execution is interoperability, not a sandbox. Python code runs with the permissions of the current user.
+
+## Native mathematics
+
+Quark exposes native mathematical constants and functions through the `native` namespace.
+
+Examples include:
+
+```quark
+print native.pi
+print native.sqrt(81)
+print native.gcd(84, 30)
+print native.factorial(5)
+print native.clamp(15, 0, 10)
+```
+
+The available collection includes trigonometric and inverse trigonometric functions, logarithms, exponentials, rounding, GCD/LCM, factorial, combinations/permutations, `hypot`, finite/NaN checks, and helpers such as `abs`, `min`, `max`, `sum`, `prod`, `clamp`, `sign`, and `lerp`.
+
+## Example programs
+
+### 1. Number classifier
+
+```quark
+input "Enter an integer: " -> number
+if number % 2 == 0 then print "Even"
+if number % 2 != 0 then print "Odd"
+if number > 0 then print "Positive"
+if number < 0 then print "Negative"
+if number == 0 then print "Zero"
+```
+
+### 2. Vector statistics
+
+```quark
+let marks = [78, 91, 84, 67, 95]
+let total = 0
+traverse mark : marks
+    let total = math total + mark
+traverse end
+let average = math total / marks.size
+marks.sort
+print "Sorted marks:", marks
+print "Average:", average
+print "Lowest:", marks(0)
+print "Highest:", marks(4)
+```
+
+### 3. Function-based calculator
+
+```quark
+fn add(a, b)
+    return math a + b
+fn end
+
+fn multiply(a, b)
+    return math a * b
+fn end
+
+let x = 12
+let y = 8
+print "Sum:", call add(x, y)
+print "Product:", call multiply(x, y)
+```
+
+### 4. Simple class-based account
+
+```quark
+class Account(owner, opening_balance)
+    fn _init(owner, opening_balance)
+        let _self.owner = owner
+        let _self.balance = opening_balance
     fn end
 
-    public fn show
-        print _self.x, _self.y
+    public fn deposit(amount)
+        let _self.balance = math _self.balance + amount
+        return _self.balance
+    fn end
+
+    public fn show()
+        print _self.owner, _self.balance
     fn end
 class end
 
-let p = Point(3, 4)
-call p.show()
+let account = Account("Ada", 500)
+call account.deposit(125)
+call account.show()
 ```
 
-`_init` is the constructor. Instance fields are accessed through `_self.field` inside methods.
+## Diagnostics and troubleshooting
 
-### Modules and scope
+Quark diagnostics aim to show a source location, error category, explanation, hint, and documentation reference. Categories include syntax, math, name, type, vector, static, audio, file, input, function, import, runtime, performance, and general errors.
 
-`::` qualifies a function inside a module or scope:
+Common checks:
 
-```quark
-import string
-let shout = call string::upper("hello")
-print shout
-```
+- **Undefined name:** verify that the variable or function has been declared and that its spelling and case match.
+- **Index error:** indices are zero-based; use `vector(index)` or `string(index)`.
+- **Vector operation error:** check that the operation is supported by the vector's mode and that the index exists.
+- **Private module function:** expose a function with `public fn` before calling it through `module::function`.
+- **Translation mismatch:** inspect the output with `translate[code]`; unsupported source constructs may be skipped.
+- **Unexpectedly missing diagnostics:** check whether a previous `bypass::error` or `bypass::warning` setting is still active.
 
-Module-qualified calls require the target function to be public. `import` loads a module; the module file must be available through Quark's module search rules.
+Use `help` and `syntax` inside the shell for the interpreter's built-in command and syntax references.
 
-### Files, scripts, and shell commands
+---
 
-```quark
-write "notes.txt" "Hello\n"
-let contents = read "notes.txt"
-print contents
-```
-
-The shell also supports `script name` ... `script end`, `run local name`, `run name`, `test file.qk`, `list`, `clear`, `time`, `version`, `stop`, and `exit`. `shell <command text>` executes Quark command text; it is not an operating-system command prompt.
-
-## 4. Diagnostics, types, and translation
-
-- `help` — command reference.
-- `syntax` — expanded syntax guide.
-- `error message` / `warning message` — emit user-authored diagnostics.
-- `bypass::warning(category)` and related bypass controls suppress selected diagnostic output; they do not turn off validation.
-- `static name` makes a variable static; `bypass::static(name)` removes that restriction.
-- `let type item = int` declares an explicit type; `bypass::type(name)` registers a session-only derived type.
-- `translate[code] file` translates supported C, C++, Java, Python, JavaScript, or Rust constructs. Translation uses the **Include-Or-Skip Technique**: it converts supported constructs and skips unsafe or unsupported sections. Review the generated comments and output; it is not a complete compiler or a guarantee of equivalent behavior.
-
-## 5. Bundled STL modules (`quark6.0stl.qk`)
-
-The uploaded STL bundle contains four modules. The module headers below identify them by simple module number; the old `M-... / S-... / W-...` release tags have been removed.
-
-### Module 1 — Vector
-
-Utilities for vector-like collections:
-
-| Function | Purpose |
-|---|---|
-| `find(vec, target)` | Index of the first matching item, or `-1`. |
-| `stack_reverse(vec)` | Returns a reversed vector using stack operations. |
-| `queue_reverse(vec)` | Reverses a queue-mode vector through a temporary stack. |
-| `contains(vec, target)` | Returns whether the target exists. |
-| `copy(vec)` | Returns the supplied vector value. |
-| `lower_bound(vec, target)` | First index whose item is at least the target, or `-1`. |
-| `upper_bound(vec, target)` | First index whose item is greater than the target, or `-1`. |
-| `remove(vec, target)` | Returns a new vector with matching target items omitted. |
-| `insert(vec, value, index)` | Returns a new vector with `value` inserted at `index`. |
-| `help()` | Prints the vector-module function list. |
-
-The bound-search functions scan from left to right; use a sorted vector if you want the conventional lower/upper-bound meaning.
-
-### Module 2 — String
-
-Wrappers around Quark's native string functions:
-
-`upper`, `lower`, `length`, `reverse`, `contains`, `starts_with`, `ends_with`, `replace`, `trim`, `ltrim`, `rtrim`, `split`, `join`, `find`, `substring`, `repeat`, and `help`.
-
-Example:
-
-```quark
-import string
-print call string::upper("quark")
-print call string::replace("red blue", "blue", "green")
-```
-
-### Module 3 — Math
-
-Wrappers around native mathematical functions:
-
-`sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `log`, `log10`, `log2`, `exp`, `pow`, `floor`, `ceil`, `fabs`, `factorial`, `gcd`, `degrees`, and `radians`.
-
-Constants: `pi`, `tau`, `inf`, and `e`. `help()` prints the module reference.
-
-Example:
-
-```quark
-import math
-print call math::sqrt(81)
-print call math::gcd(24, 36)
-```
-
-### Module 4 — Char
-
-A small derived-character utility module:
-
-- `assign(char1)` checks the supplied value against the module's listed ASCII alphabetic characters. If accepted, it returns the `char` type marker and the character value; otherwise it raises an error.
-- `ischar(char1)` returns `true` for a listed uppercase or lowercase English letter and `false` otherwise.
-
-The current character set is A–Z and a–z; digits, spaces, and punctuation are not included.
-
-## 6. Important notes
-
-- The STL file is a bundle of Quark source modules; it is not a Python package and is not automatically installed by this README.
-- The Math and String modules depend on native functions provided by the interpreter.
-- Keep the STL file in a location where Quark's module loader can find it, or split/copy the module sections into the module files expected by your project setup.
-- The interpreter's translator supports only a subset of each source language. Always inspect translated code before relying on it.
+**Quark 6.0** — A Structured, Extensible Programming Environment.

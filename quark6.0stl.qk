@@ -1,3 +1,18 @@
+#quark6.0stl - Standard Template Library For Quark 6.0
+
+print Quark 6.0 Standard Template Library Booted. Use 'call quark6.0stl::help' For More Info About The Loaded Modules.
+
+public fn help
+print Quark 6.0 Standard Template Library
+print 
+print Available Modules
+print Vector - Use 'call quark6.0stl::vectorhelp' For More Info About This Specific Module
+print String - Use 'call quark6.0stl::stringhelp' For More Info About This Specific Module
+print Math - Use 'call quark6.0stl::mathhelp' For More Info About This Specific Module
+print Char - Use 'call quark6.0stl::charhelp' For More Info About This Specific Module
+print Random - Use 'call quark6.0stl::randomhelp' For More Info About This Specific Module
+fn end
+
 # Vector Module - Module 1
 #Provides Functions Useful For Dealing With Vectors
 #Functions - find(), stack_reverse(), queue_reverse(), contains(), copy(), lower_bound(), upper_bound(), remove(), insert(), help().
@@ -98,7 +113,7 @@ if inserted == false then result.push(value)
 return result
 fn end
 
-public fn help
+public fn vectorhelp
 print Vector Module Help
 print Available Functions In Vector Module - find(), stack_reverse(), queue_reverse(), contains(), copy(), lower_bound(), upper_bound(), remove(), insert(), help().
 print Help End
@@ -173,7 +188,7 @@ public fn repeat(text, count)
     return native.repeat(text, count)
 fn end
 
-public fn help()
+public fn stringhelp()
     print Quark String Module
     print "Functions:"
     print "  upper(text)                  - Convert to uppercase"
@@ -305,7 +320,7 @@ public fn e
 return native.e
 fn end
 
-public fn help()
+public fn mathhelp()
     print Quark Math Module
     print 
     print Constants:
@@ -367,4 +382,46 @@ if i == char1 then let ischar = true
 traverse end
 if ischar == true then return true
 if ischar != true then return false
+fn end
+
+public fn to_char(val)
+if type val == integer then return charset(val)
+if type val == string then return val(0)
+if val == true then return 't'
+if val == false then return 'f'
+return type char
+fn end
+
+public fn charhelp
+print Char Module Help
+print assign() - Assign A Variable With A Char - Provides Derived Datatype 'Char'
+print ischar() - Check If A Variable Is Of Char Datatype
+print to_char() - Changes A Variable Of Any Datatype To Char
+print Char Help End
+fn end
+
+#Random - Module 5
+public fn randint(a, b)
+return random a b
+fn end
+
+public fn fun
+return random -1000 1000
+fn end
+
+public fn seed
+let a = random 1 1789927395
+let d = random 1 167
+let b = math a / d
+let c = random -238 89635
+let ans = math b + c
+return ans
+fn end
+
+public fn randomhelp
+print Random Module Help
+print randint(a, b) - Returns Random Integer Of The Inclusive Range [a, b]
+print fun() - Returns A Random Number Between -1000 And 1000
+print seed() - Returns A Pseudo-Random Seed Number
+print Random Help End
 fn end

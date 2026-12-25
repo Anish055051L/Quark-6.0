@@ -19,6 +19,11 @@ import urllib.request
 import urllib.error
 from typing import Any
 
+# Optional Gemini translation. Keep this empty in public distributions; set it
+# locally or provide QUARK_GEMINI_API_KEY in the environment.
+GEMINI_API_KEY = ""
+GEMINI_MODEL = "gemini-3.8-flash"
+
 # Audio is optional. Some systems have pygame installed but no usable audio
 # device; that must not prevent the Quark shell from starting.
 try:
@@ -30,6 +35,12 @@ except Exception:
 
 QUARK_VERSION = "6.0"
 variables = {}
+GLOBAL_SCOPE = variables
+GLOBAL_UNIFIED = False
+ACTIVE_GLOBAL_NAMES = set()
+IMPORTED_VARIABLES = set()
+MODULE_VARIABLES = {}
+IMPORTED_FUNCTION_ALIASES = {}
 # Derived Quark types are metadata separate from Python/Quark value types.
 DERIVED_TYPES = set()
 VARIABLE_DERIVED_TYPES = {}
@@ -46,9 +57,9 @@ PYTHON_GLOBALS = {"__name__": "__quark_python__"}
 
 class QuarkObject:
     """A Quark class instance with dynamic instance attributes."""
-    def __init__(self, class_name):
+    def __init__(self, class_name, initial_fields=None):
         self.__dict__["_quark_class_name"] = class_name
-        self.__dict__["_quark_fields"] = {}
+        self.__dict__["_quark_fields"] = copy.deepcopy(initial_fields or {})
     def __getattr__(self, name):
         fields = self.__dict__.get("_quark_fields", {})
         if name in fields:
@@ -76,6 +87,12 @@ class _LoopControlSignal:
         self.kind = kind
 
 
+class _FunctionBreakSignal:
+    """Internal signal: break outside a loop terminates the active function."""
+    pass
+
+
+FUNCTION_BODY_DEPTH = 0
 LOOP_CONTEXT_DEPTH = 0
 ACTIVE_RETURN_STATE = None
 
@@ -274,7 +291,7 @@ def qprint(*args, **kwargs):
     except Exception:
         use_colour = False
     if use_colour:
-        colour = "\033[91m" if level == "error" else "\033[93m"
+        colour = "\033[91m" if level == "error" else "\033[38;5;226m"
         builtins.print(f"{colour}{message}\033[0m", end=kwargs.get("end", "\n"), file=stream, flush=kwargs.get("flush", False))
     elif level:
         builtins.print(message, end=kwargs.get("end", "\n"), file=stream, flush=kwargs.get("flush", False))
@@ -453,11 +470,13 @@ try:
                 (r"#.*$", token.Comment),
                 (r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', token.String),
                 (
-                    r"\b(?:help|syntax|print|version|del|math|let|static|script|repeat|if|then|game|loop|fn|"
-                    r"call|public|private|class|go|input|type|vector_push|vector_pop|list|time|wait|bypass|break|continue|"
+                    r"\b(?:help|syntax|print|version|del|math|let|static|freeze|script|repeat|if|then|game|loop|fn|"
+                    r"call|public|private|class|case|global|go|input|type|vector_push|vector_pop|list|time|wait|bypass|break|continue|"
                           r"random|read|run|local|write|append|clear|import|stop|exit|kill|play|error|warning|traverse|return|test|translate)\b",
                     token.Keyword,
                 ),
+                (r"(?<=fn )_[A-Za-z_]\w*", token.Keyword),
+                (r"\b(?:to_string|to_int)\b(?=\s*\()", token.Name.Builtin),
                 (r"\b(?:true|false|none)\b", token.Name.Builtin),
                 (r"\b\d+(?:\.\d+)?\b", token.Number),
                 (r"[+\-*/%=<>!]+", token.Operator),
@@ -493,6 +512,7 @@ def make_session():
         return None
 
 qprint(f"Quark {QUARK_VERSION} | A Structured, Extensible Programming Environment")
+qprint("Maximum Creativity")
 time.sleep(0.2)
 qprint("Initialising Shell...")
 time.sleep(0.2)
@@ -883,7 +903,7 @@ def _expand_quark_function_calls(expression):
     """
     global LAST_CALL_RESULT
     text = str(expression)
-    call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s*\(", text)
+    call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)\s*\(", text)
     while call_start:
         open_paren = text.find("(", call_start.start())
         depth = 0
@@ -917,7 +937,7 @@ def _expand_quark_function_calls(expression):
         run_code([call_text])
         replacement = repr(LAST_CALL_RESULT)
         text = text[:call_start.start()] + replacement + text[close_paren + 1:]
-        call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s*\(", text)
+        call_start = re.search(r"\bcall\s+([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)\s*\(", text)
     return text
 
 
@@ -1054,7 +1074,7 @@ def _evaluate_call_argument(argument):
 def _parse_function_call(text):
     """Return (name, argument strings); no parentheses means a legacy zero-argument call."""
     text = text.strip()
-    match = re.fullmatch(r"([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s*(?:\((.*)\))?", text)
+    match = re.fullmatch(r"([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)\s*(?:\((.*)\))?", text)
     if not match:
         raise ValueError("Use call name or call name(argument1, argument2)")
     name, args_text = match.groups()
@@ -1085,6 +1105,8 @@ def find_matching_block_end(code_lines, start_idx, start_keyword, end_keyword):
             depth += 1
         elif start_keyword == "class" and line.startswith("class ") and line != end_keyword:
             depth += 1
+        elif start_keyword == "case" and line.startswith("case ") and line != end_keyword:
+            depth += 1
         elif start_keyword == "traverse" and line.startswith("traverse ") and line != end_keyword:
             depth += 1
         elif line == end_keyword:
@@ -1107,7 +1129,7 @@ def _instantiate_quark_class(class_name, args):
     if definition is None:
         raise NameError(f"class '{class_name}' is not defined")
 
-    obj = QuarkObject(class_name)
+    obj = QuarkObject(class_name, definition.get("case_fields", {}))
     init = definition.get("methods", {}).get("_init")
 
     if init is None:
@@ -1142,20 +1164,32 @@ def _instantiate_quark_class(class_name, args):
 
 
 def _invoke_quark_method(obj, method, args):
+    global variables, ACTIVE_GLOBAL_NAMES, FUNCTION_BODY_DEPTH
     params = method["parameters"]
     if len(params) != len(args):
         raise ValueError(f"method expects {len(params)} argument(s), got {len(args)}")
-    missing = object()
-    names = list(params) + ["_self"]
-    previous = {name: variables.get(name, missing) for name in names}
-    variables["_self"] = obj
-    for name, value in zip(params, args): variables[name] = value
+    caller_variables = variables
+    previous_globals = ACTIVE_GLOBAL_NAMES.copy()
+    method_scope = dict(caller_variables)
     try:
-        return run_code(method["body"], module_name=method.get("module"))
+        variables = method_scope
+        ACTIVE_GLOBAL_NAMES = set()
+        variables["_self"] = obj
+        for name, value in zip(params, args):
+            variables[name] = value
+        FUNCTION_BODY_DEPTH += 1
+        try:
+            result = run_code(method["body"], module_name=method.get("module"))
+        finally:
+            FUNCTION_BODY_DEPTH = max(0, FUNCTION_BODY_DEPTH - 1)
+        for global_name in ACTIVE_GLOBAL_NAMES:
+            if global_name in variables:
+                caller_variables[global_name] = variables[global_name]
+                GLOBAL_SCOPE[global_name] = variables[global_name]
+        return result
     finally:
-        for name, old in previous.items():
-            if old is missing: variables.pop(name, None)
-            else: variables[name] = old
+        variables = caller_variables
+        ACTIVE_GLOBAL_NAMES = previous_globals
 
 
 def _evaluate_quark_value(expression):
@@ -1163,6 +1197,8 @@ def _evaluate_quark_value(expression):
     expression = sanitize_line(str(expression).strip())
     if not expression:
         return None
+    if expression.lower() in {"true", "false", "none"}:
+        return parse_literal(expression)
     if expression.startswith("math "):
         return evaluate_expression(expression[5:].strip())
     if re.fullmatch(r"[A-Za-z_]\w*\s*\[[^\]]+\]", expression):
@@ -1210,6 +1246,16 @@ def _evaluate_quark_value(expression):
         return str(_evaluate_quark_value(expression[10:-1].strip()))
     if expression.startswith("to_int(") and expression.endswith(")"):
         return int(_evaluate_quark_value(expression[7:-1].strip()))
+
+    object_chain = re.fullmatch(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*){2,})", expression)
+    if object_chain:
+        parts = object_chain.group(1).split(".")
+        value = variables.get(parts[0])
+        for field_name in parts[1:]:
+            if not isinstance(value, QuarkObject):
+                raise ValueError(f"'{'.'.join(parts[:-1])}' is not an object")
+            value = getattr(value, field_name)
+        return value
 
     object_field = re.fullmatch(r"(_self|[A-Za-z_]\w*)\.([A-Za-z_]\w*)(?:\[([^\]]+)\])?", expression)
     if object_field:
@@ -1383,6 +1429,8 @@ def _assign_quark_value(name, value, returned_derived_type=None):
     if name in variables and value_type(variables[name]) != inferred:
         qprint(f"Datatype Warning: '{name}' changes from {value_type(variables[name])} to {inferred}.")
     variables[name] = value
+    if name in ACTIVE_GLOBAL_NAMES:
+        GLOBAL_SCOPE[name] = value
     if declared in DERIVED_TYPES and not returned_derived_type:
         VARIABLE_DERIVED_TYPES[name] = declared
     if returned_derived_type:
@@ -1507,7 +1555,7 @@ def _run_traverse(code_lines, start_idx, spec, return_state=None):
 
 
 def run_code(code_lines, module_name=None, source_file=None, _return_state=None):
-    global CURRENT_MODULE, LAST_CALL_RESULT, LAST_CALL_DERIVED_TYPE, LAST_STATEMENT_RESULT, CURRENT_SOURCE_LINE, CURRENT_SOURCE_NUMBER, CURRENT_SOURCE_FILE, LOOP_CONTEXT_DEPTH, ACTIVE_RETURN_STATE
+    global variables, CURRENT_MODULE, LAST_CALL_RESULT, LAST_CALL_DERIVED_TYPE, LAST_STATEMENT_RESULT, CURRENT_SOURCE_LINE, CURRENT_SOURCE_NUMBER, CURRENT_SOURCE_FILE, LOOP_CONTEXT_DEPTH, ACTIVE_RETURN_STATE, FUNCTION_BODY_DEPTH, OVERRIDE_EXECUTION_DEPTH, ACTIVE_GLOBAL_NAMES, GLOBAL_UNIFIED, GLOBAL_SCOPE
     previous_module = CURRENT_MODULE
     previous_return_state = ACTIVE_RETURN_STATE
     owns_return_state = _return_state is None
@@ -1545,6 +1593,15 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
             line_idx += 1
             continue
 
+        global_decl = re.fullmatch(r"global\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)", line)
+        if global_decl:
+            if FUNCTION_BODY_DEPTH <= 0:
+                qprint("Scope Error: 'global' can only be declared inside a function.")
+            else:
+                ACTIVE_GLOBAL_NAMES.update(name.strip() for name in global_decl.group(1).split(","))
+            line_idx += 1
+            continue
+
         # Return statements collect the function result. This allows a value
         # and its type metadata to be declared on separate lines, in either
         # order. The function returns once its body has finished executing.
@@ -1577,8 +1634,49 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
             line_idx += 1
             continue
 
+        if line.startswith("case ") and line != "case end":
+            case_match = re.fullmatch(r"case\s+([A-Za-z_]\w*)", line)
+            if not case_match:
+                qprint("Case Syntax Error: use case Name, followed by field declarations and case end.")
+                line_idx += 1; continue
+            case_name = case_match.group(1)
+            end_idx = find_matching_block_end(code_lines, line_idx, "case", "case end")
+            if end_idx < 0:
+                qprint(f"Syntax Error: Missing 'case end' for case '{case_name}'.")
+                return finish()
+            fields = {}
+            cursor = line_idx + 1
+            while cursor < end_idx:
+                field_line = sanitize_line(code_lines[cursor])
+                if not field_line or field_line.startswith("#"):
+                    cursor += 1
+                    continue
+                if field_line.startswith("case ") and field_line != "case end":
+                    nested_end = find_matching_block_end(code_lines, cursor, "case", "case end")
+                    if nested_end < 0 or nested_end >= end_idx:
+                        qprint(f"Case Syntax Error: nested case inside '{case_name}' is not closed.")
+                        break
+                    run_code(code_lines[cursor:nested_end + 1], module_name=module_name, source_file=source_file)
+                    cursor = nested_end + 1
+                    continue
+                field_match = re.fullmatch(r"let\s+([A-Za-z_]\w*)\s*=\s*(.+)", field_line)
+                if not field_match:
+                    qprint(f"Case Syntax Error: expected 'let field = value' inside case '{case_name}'.")
+                    cursor += 1
+                    continue
+                field_name, field_expr = field_match.groups()
+                try:
+                    fields[field_name] = _evaluate_quark_value(field_expr)
+                except Exception as exc:
+                    qprint(f"Case Error: default value for '{field_name}' could not be evaluated: {exc}")
+                cursor += 1
+            CLASS_DEFINITIONS[case_name] = {"methods": {}, "module": module_name, "arguments": [], "case_fields": fields, "kind": "case"}
+            DERIVED_TYPES.add(case_name)
+            line_idx = end_idx + 1
+            continue
+
         if line.startswith("class "):
-            header = re.fullmatch(r"class\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)(?:\((.*?)\))?", line)
+            header = re.fullmatch(r"class\s+([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*(?:::[A-Za-z_]\w*)?)(?:\((.*?)\))?", line)
             if not header:
                 qprint("Class Syntax Error: use class Name(optional_arguments).")
                 line_idx += 1; continue
@@ -1661,6 +1759,8 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
                 line_idx += 1
                 continue
             full_name, qualified = resolve_function_name(requested_name, module_name)
+            if requested_name in IMPORTED_FUNCTION_ALIASES and "::" not in requested_name:
+                full_name, qualified = IMPORTED_FUNCTION_ALIASES[requested_name], False
             if full_name not in functions:
                 qprint(f"Function Error: '{requested_name}' is not defined //Found By Quark Diagnostic!")
                 line_idx += 1
@@ -1669,7 +1769,7 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
                 qprint(f"Function Access Error: '{requested_name}' is private and cannot be called through module scope.")
                 line_idx += 1
                 continue
-            if module_name is None and "::" not in requested_name and "::" in full_name:
+            if module_name is None and "::" not in requested_name and "::" in full_name and requested_name not in IMPORTED_FUNCTION_ALIASES:
                 qprint(f"Function Error: '{requested_name}' is not available in this scope.")
                 line_idx += 1
                 continue
@@ -1693,28 +1793,40 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
 
             # Bind parameters for this call and restore their prior values afterward.
             # This supports nested calls and avoids leaking parameter names into caller scope.
-            missing = object()
-            previous_values = {param: variables.get(param, missing) for param in parameters}
-            global OVERRIDE_EXECUTION_DEPTH
+            caller_variables = variables
+            caller_globals = ACTIVE_GLOBAL_NAMES.copy()
+            module_key = full_name.split("::", 1)[0] if "::" in full_name else None
             is_keyword_override = full_name.rsplit("::", 1)[-1].startswith("_")
+            if GLOBAL_UNIFIED:
+                function_scope = caller_variables
+            else:
+                function_scope = dict(caller_variables)
+                if module_key:
+                    function_scope.update(MODULE_VARIABLES.get(module_key, {}))
             try:
+                variables = function_scope
+                ACTIVE_GLOBAL_NAMES = set()
                 for param, value in zip(parameters, argument_values):
                     variables[param] = value
+                FUNCTION_BODY_DEPTH += 1
                 if is_keyword_override:
                     OVERRIDE_EXECUTION_DEPTH += 1
                 try:
-                    call_result = run_code(functions[full_name], module_name=full_name.split("::", 1)[0] if "::" in full_name else module_name)
+                    call_result = run_code(functions[full_name], module_name=module_key or module_name)
                 finally:
                     if is_keyword_override:
                         OVERRIDE_EXECUTION_DEPTH -= 1
+                    FUNCTION_BODY_DEPTH = max(0, FUNCTION_BODY_DEPTH - 1)
                 LAST_CALL_RESULT = call_result.value if isinstance(call_result, _FunctionReturnSignal) else None
                 LAST_CALL_DERIVED_TYPE = call_result.derived_type if isinstance(call_result, _FunctionReturnSignal) else None
+                # Explicit global declarations write through to the shell scope.
+                for global_name in ACTIVE_GLOBAL_NAMES:
+                    if global_name in variables:
+                        caller_variables[global_name] = variables[global_name]
+                        GLOBAL_SCOPE[global_name] = variables[global_name]
             finally:
-                for param, old_value in previous_values.items():
-                    if old_value is missing:
-                        variables.pop(param, None)
-                    else:
-                        variables[param] = old_value
+                variables = caller_variables
+                ACTIVE_GLOBAL_NAMES = caller_globals
             line_idx += 1
             continue
 
@@ -1763,6 +1875,8 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
                 continue
             if LOOP_CONTEXT_DEPTH > 0:
                 return finish(_LoopControlSignal(control))
+            if control == "break" and FUNCTION_BODY_DEPTH > 0:
+                return finish(_FunctionBreakSignal())
             qprint(f"Loop Error: '{control}' used outside a loop.")
             line_idx += 1
             continue
@@ -1775,17 +1889,25 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
                 line_idx += 1
             continue
 
-        object_assignment = re.fullmatch(r"let\s+([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*=\s*(.+)", line)
+        object_assignment = re.fullmatch(r"let\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\s*=\s*(.+)", line)
         if object_assignment:
-            object_name, field_name, rhs = object_assignment.groups()
-            target_object = variables.get(object_name)
-            if not isinstance(target_object, QuarkObject):
-                qprint(f"Class Error: '{object_name}' is not a Quark object.")
-            else:
-                try:
-                    setattr(target_object, field_name, _evaluate_quark_value(rhs))
-                except Exception as exc:
-                    qprint(f"Class Assignment Error: {exc}")
+            path, rhs = object_assignment.groups()
+            parts = path.split(".")
+            if parts[0] in IMPORTED_VARIABLES and not GLOBAL_UNIFIED:
+                qprint(f"Module Warning: '{parts[0]}' is an imported module value and is read-only; use a separate copy or enable bypass::global.")
+                line_idx += 1
+                continue
+            target_object = variables.get(parts[0])
+            try:
+                for field_name in parts[1:-1]:
+                    if not isinstance(target_object, QuarkObject):
+                        raise ValueError(f"'{field_name}' parent is not an object")
+                    target_object = getattr(target_object, field_name)
+                if not isinstance(target_object, QuarkObject):
+                    raise ValueError(f"'{'.'.join(parts[:-1])}' is not a Quark object")
+                setattr(target_object, parts[-1], _evaluate_quark_value(rhs))
+            except Exception as exc:
+                qprint(f"Class Assignment Error: {exc}")
             line_idx += 1
             continue
 
@@ -1803,7 +1925,7 @@ def run_code(code_lines, module_name=None, source_file=None, _return_state=None)
 
         execution_result = execute(line)
         LAST_STATEMENT_RESULT = execution_result
-        if isinstance(execution_result, _FunctionReturnSignal):
+        if isinstance(execution_result, (_FunctionReturnSignal, _FunctionBreakSignal)):
             return finish(execution_result)
         if isinstance(execution_result, _LoopControlSignal):
             if loop_stack:
@@ -1844,8 +1966,8 @@ def _quark_source_check(lines, filename="<memory>"):
         # Check terminators before block openers: "traverse end" also
         # starts with "traverse ", so the old ordering misclassified it
         # as a new traverse block instead of closing the current one.
-        if line in {"fn end", "class end", "loop end", "traverse end"}:
-            kind = {"fn end":"fn", "class end":"class", "loop end":"loop", "traverse end":"traverse"}[line]
+        if line in {"fn end", "class end", "case end", "loop end", "traverse end"}:
+            kind = {"fn end":"fn", "class end":"class", "case end":"case", "loop end":"loop", "traverse end":"traverse"}[line]
             if not stack or stack[-1][0] != kind:
                 errors.append((number, f"unmatched '{line}'"))
             else:
@@ -1854,6 +1976,8 @@ def _quark_source_check(lines, filename="<memory>"):
             stack.append(("fn", number))
         elif line.startswith("class ") and line != "class end":
             stack.append(("class", number))
+        elif line.startswith("case ") and line != "case end":
+            stack.append(("case", number))
         elif line.startswith(("game loop", "go loop")):
             stack.append(("loop", number))
         elif line.startswith("traverse "):
@@ -2572,7 +2696,45 @@ def _ios_translate_python(source):
         out.extend(main_block)
     out.insert(0, _ios_comment('PYTHON bridge; partial conversion only. Unsupported functions are skipped as complete blocks.'))
     return '\n'.join(out) + '\n'
+def _gemini_translate(source, language, source_name="<source>"):
+    """Translate a complete source unit with Gemini, preserving semantics where possible."""
+    api_key = (GEMINI_API_KEY or "").strip()
+    if not api_key:
+        qprint("Translation info: Gemini key not set; using Include-Or-Skip translation.")
+        return None
+    prompt = f"""You are the semantic compiler backend for the Quark 6.0 programming language.
+Translate the COMPLETE {language} source unit named {source_name!r} into valid Quark 6.0 source.
+Understand the program's intent, control flow, data structures, function boundaries, types, and dependencies before translating. Do not translate line-by-line mechanically. Prefer idiomatic, efficient Quark implementations.
+Quark syntax: variables use `let name = value`; math expressions use `math expression`; functions use `fn name(args)` ... `fn end`; exported module functions use `public fn`; function calls use `call name(args)`; return uses `return value`; loops use `traverse` or `game loop` with their matching end markers; objects use `class` ... `class end`; struct-like records use `case Name` with `let field = default` declarations and `case end`; booleans are true/false and none is none; vectors use [..] or {{..}}.
+Rules: output ONLY Quark source code, no Markdown fences or explanations. Preserve behavior. If a source feature cannot be represented faithfully, add a concise Quark comment explaining the limitation rather than inventing behavior. Avoid Python syntax. Do not emit unsupported Quark features.
+SOURCE START
+{source}
+SOURCE END"""
+    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 12000}}
+    request = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        text_parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        translated = "\n".join(part.get("text", "") for part in text_parts).strip()
+        translated = re.sub(r"^```(?:quark|qk)?\s*|\s*```$", "", translated, flags=re.I)
+        if not translated:
+            raise ValueError("Gemini returned an empty translation")
+        structural_errors = _quark_source_check(translated.splitlines(), source_name)
+        if structural_errors:
+            details = "; ".join(f"line {n}: {msg}" for n, msg in structural_errors[:5])
+            raise ValueError("Gemini output failed Quark block validation: " + details)
+        return translated + "\n"
+    except Exception as exc:
+        qprint(f"Translation Warning: Gemini translation failed ({type(exc).__name__}: {exc}); using Include-Or-Skip instead.")
+        return None
+
+
 def _ios_translate(source, language, source_name='<source>'):
+    gemini_result = _gemini_translate(source, language, source_name)
+    if gemini_result is not None:
+        return gemini_result
     language = language.lower().lstrip('.')
     aliases = {'c++':'cpp', 'js':'javascript', 'py':'python', 'rs':'rust'}
     language = aliases.get(language, language)
@@ -2608,10 +2770,10 @@ def _translate_command(spec):
         qprint(f"Translate Error: {exc}")
         return
     if mode and mode.lower() == 'code':
-        qprint('.qk Code (Include-Or-Skip Technique):')
+        qprint('.qk Code (Gemini translation):' if GEMINI_API_KEY else '.qk Code (Include-Or-Skip):')
         qprint(converted.rstrip())
     else:
-        qprint('.qk Code (Include-Or-Skip Technique):')
+        qprint('.qk Code (Gemini translation):' if GEMINI_API_KEY else '.qk Code (Include-Or-Skip):')
         qprint(converted.rstrip())
         if mode and mode.lower() == 'run':
             qprint('Output:')
@@ -2933,6 +3095,14 @@ def parse_print_item(item):
         except Exception as exc:
             return f"Value Error: {exc} //Found By Quark Diagnostic!"
 
+    chained_field_access = re.fullmatch(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*){2,})", item)
+    if chained_field_access:
+        try:
+            value = _evaluate_quark_value(item)
+            return str(value)
+        except Exception as exc:
+            return f"Class Access Error: {exc} //Found By Quark Diagnostic!"
+
     field_access = re.fullmatch(r"([A-Za-z_]\w*)\.([A-Za-z_]\w*)", item)
     if field_access:
         base, field = field_access.groups()
@@ -2962,9 +3132,17 @@ def parse_print_item(item):
     return item
 
 def _execute_impl(line):
+    global variables, GLOBAL_UNIFIED, GLOBAL_SCOPE
     line = sanitize_line(line)
     if not line or line.startswith("#"):
         return
+    imported_root = re.match(r"^(?:let\s+)?([A-Za-z_]\w*)(?=\.|\()", line)
+    if imported_root and imported_root.group(1) in IMPORTED_VARIABLES and not GLOBAL_UNIFIED:
+        mutating_call = re.match(r"^[A-Za-z_]\w*\.(?:push|pop|sort|push_front|pop_back|insert|remove|clear)\b", line, re.I)
+        indexed_write = line.startswith("let ") and "=" in line
+        if mutating_call or indexed_write:
+            qprint(f"Module Warning: '{imported_root.group(1)}' is an imported module value and is read-only; use a separate copy or enable bypass::global.")
+            return
     unsupported_method = re.fullmatch(r"([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*\(.*\)", line)
     if unsupported_method:
         object_name, method_name = unsupported_method.groups()
@@ -2989,7 +3167,7 @@ def _execute_impl(line):
                 params = function_parameters.get(selected_override, [])
                 # Preserve quoted tokens while allowing a text parameter to
                 # absorb multiple words before the remaining positional args.
-                tokens = re.findall(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\S+', raw_arguments)
+                tokens = re.findall(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^\s,]+', raw_arguments)
                 values = []
                 pos = 0
                 for param_index, param in enumerate(params):
@@ -3025,6 +3203,25 @@ def _execute_impl(line):
     if python_match:
         payload = python_match.group(1) or ""
         return _run_python_payload(payload)
+
+    global_scope_bypass = re.fullmatch(r"bypass::global(?:\s+(on|off|reset))?", line, re.I)
+    if global_scope_bypass:
+        action = (global_scope_bypass.group(1) or "on").lower()
+        if action in {"off", "reset"}:
+            GLOBAL_UNIFIED = False
+            qprint("Unified global scope disabled.")
+        else:
+            # Imported values are merged only when the shell has no value; the
+            # shell's existing binding always wins on a name collision.
+            for module_values in MODULE_VARIABLES.values():
+                for key, value in module_values.items():
+                    if key not in variables:
+                        variables[key] = copy.deepcopy(value)
+                        IMPORTED_VARIABLES.add(key)
+            GLOBAL_SCOPE = variables
+            GLOBAL_UNIFIED = True
+            qprint("Unified global scope enabled; existing shell values take precedence.")
+        return
 
     static_bypass = re.fullmatch(r"bypass::static\(\s*([A-Za-z_]\w*)\s*\)", line, re.I)
     if static_bypass:
@@ -3138,7 +3335,7 @@ def _execute_impl(line):
             VARIABLE_DERIVED_TYPES.pop(name, None)
             DECLARED_TYPES.pop(name, None)
 
-    elif cmd == "static":
+    elif cmd in {"static", "freeze"}:
         name = arg.strip()
         if not re.fullmatch(r"[A-Za-z_]\w*", name):
             qprint("Usage: static <variable>")
@@ -3146,7 +3343,7 @@ def _execute_impl(line):
             qprint(f"Name Error: variable '{name}' must exist before it can be made static.")
         else:
             STATIC_VARIABLES.add(name)
-            qprint(f"'{name}' is now static.")
+            qprint(f"'{name}' is now frozen (constant).")
     elif cmd == "math":
         try:
             return evaluate_expression(arg)
@@ -3189,6 +3386,24 @@ def _execute_impl(line):
         if re.fullmatch(r"[A-Za-z_]\w*\s*\[[^\]]+\]", value_part):
             qprint("Syntax Error: Quark indexing uses parentheses, not square brackets; write name(index).")
             return
+        # Dynamic allocation: the evaluated name becomes the actual variable key.
+        # Example: let variable(_name) = _val
+        dynamic_name = re.fullmatch(r"variable\((.*?)\)", name_part)
+        if dynamic_name:
+            try:
+                resolved_name = _evaluate_quark_value(dynamic_name.group(1).strip())
+                resolved_name = str(resolved_name)
+                if not re.fullmatch(r"[A-Za-z_]\w*", resolved_name):
+                    raise ValueError("dynamic variable names must be valid identifiers")
+                if resolved_name in STATIC_VARIABLES:
+                    qprint(f"Static Error: '{resolved_name}' is frozen; dynamic allocation cannot overwrite it.")
+                    return
+                dynamic_value = _evaluate_quark_value(value_part)
+                _assign_quark_value(resolved_name, dynamic_value)
+            except Exception as exc:
+                qprint(f"Allocation Error: {exc} //Found By Quark Diagnostic!")
+            return
+
         object_field = re.fullmatch(r"([A-Za-z_]\w*)\.([A-Za-z_]\w*)", name_part)
         if object_field:
             obj_name, field_name = object_field.groups()
@@ -3247,6 +3462,9 @@ def _execute_impl(line):
         if name_part in STATIC_VARIABLES:
             qprint(f"Static Error: '{name_part}' is frozen; use bypass::static({name_part}) to unfreeze it.")
             return
+        if name_part in IMPORTED_VARIABLES and not GLOBAL_UNIFIED:
+            qprint(f"Module Warning: '{name_part}' is an imported module value and is read-only; copy it to another variable before changing it.")
+            return
 
         if (value_part.startswith(("call ", "math ", "random ", "python ", "native."))
                 or re.fullmatch(r"[A-Za-z_]\w*\.(?:push|pop|peek|size|min|max|sort|push_front|pop_back|front|back)(?:\(.*\))?", value_part, re.I)
@@ -3282,7 +3500,7 @@ def _execute_impl(line):
             except Exception as exc:
                 qprint(f"Random Error: {exc}. Expected 'random <min> <max>' or 'random <vector>'. //Found By Quark Diagnostic!")
         else:
-            if re.fullmatch(r"[A-Za-z_]\w*", value_part) and value_part not in variables:
+            if re.fullmatch(r"[A-Za-z_]\w*", value_part) and value_part not in variables and value_part.lower() not in {"true", "false", "none"}:
                 qprint(f"Name Error: variable '{value_part}' is not defined. Quote literal text, for example \"{value_part}\".")
                 return
             _assign_quark_value(name_part, parse_literal(safe_substitute(value_part)))
@@ -3544,6 +3762,34 @@ def _execute_impl(line):
             mod_name = str(resolved_module_name)
         except Exception:
             mod_name = raw_module_name
+        # `import T::cpp module` is the explicit source-language bridge form.
+        translated_import = re.fullmatch(r"T::(cpp|c|java|python|js|javascript|rust)\s+([A-Za-z_]\w*)", mod_name, re.I)
+        if translated_import:
+            bridge_language, bridge_name = translated_import.groups()
+            bridge_import = f"{bridge_language}::{bridge_name}"
+            # Continue through the same bridge loader below.
+            mod_name = bridge_import
+        selective = re.fullmatch(r"([A-Za-z_]\w*(?:\.[A-Za-z0-9_]\w*)*)::([A-Za-z_]\w*|\*)", mod_name)
+        if selective and selective.group(1).lower() not in {"cpp", "c", "java", "python", "js", "javascript", "rust"} and selective.group(2) != "*":
+            module_name_for_import, function_name_for_import = selective.groups()
+            if module_name_for_import not in MODULE_VARIABLES and not any(k.startswith(module_name_for_import + "::") for k in functions):
+                _execute_impl("import " + module_name_for_import)
+            target = f"{module_name_for_import}::{function_name_for_import}"
+            if target not in functions:
+                qprint(f"Import Error: function '{function_name_for_import}' was not found in module '{module_name_for_import}'.")
+            elif function_visibility.get(target) != "public":
+                qprint(f"Import Error: function '{function_name_for_import}' is private in module '{module_name_for_import}'.")
+            else:
+                IMPORTED_FUNCTION_ALIASES[function_name_for_import] = target
+            return
+        if selective and selective.group(1).lower() not in {"cpp", "c", "java", "python", "js", "javascript", "rust"} and selective.group(2) == "*":
+            module_name_for_import = selective.group(1)
+            if module_name_for_import not in MODULE_VARIABLES and not any(k.startswith(module_name_for_import + "::") for k in functions):
+                _execute_impl("import " + module_name_for_import)
+            for full_name, visibility in list(function_visibility.items()):
+                if full_name.startswith(module_name_for_import + "::") and visibility == "public":
+                    IMPORTED_FUNCTION_ALIASES[full_name.split("::", 1)[1]] = full_name
+            return
         bridge_match = re.fullmatch(r"(cpp|c|java|python|js|javascript|rust)::([A-Za-z_]\w*)", mod_name, re.I)
         if "::" in mod_name and not bridge_match:
             language = mod_name.split("::", 1)[0]
@@ -3560,7 +3806,18 @@ def _execute_impl(line):
                 with open(bridge_file, "r", encoding="utf-8") as source_file_obj:
                     translated = _ios_translate(source_file_obj.read(), bridge_language, bridge_file)
                 translated = re.sub(r"(?m)^fn (?!end\b)", "public fn ", translated)
-                run_code(translated.splitlines(), module_name=bridge_name, source_file=bridge_file)
+                caller_vars = variables
+                module_scope = {}
+                try:
+                    variables = module_scope
+                    run_code(translated.splitlines(), module_name=bridge_name, source_file=bridge_file)
+                    MODULE_VARIABLES[bridge_name] = dict(variables)
+                    for imported_name, imported_value in MODULE_VARIABLES[bridge_name].items():
+                        if imported_name not in caller_vars:
+                            caller_vars[imported_name] = copy.deepcopy(imported_value)
+                            IMPORTED_VARIABLES.add(imported_name)
+                finally:
+                    variables = caller_vars
             except Exception as exc:
                 qprint(f"Import Error: {bridge_language.upper()} translation failed: {type(exc).__name__}: {exc}")
             return
@@ -3577,7 +3834,19 @@ def _execute_impl(line):
             if os.path.isfile(filename):
                 try:
                     with open(filename, "r", encoding="utf-8") as file:
-                        run_code(file.readlines(), module_name=mod_name.rsplit(".", 1)[0], source_file=filename)
+                        caller_vars = variables
+                        module_key = os.path.splitext(os.path.basename(filename))[0]
+                        module_scope = {}
+                        try:
+                            variables = module_scope
+                            run_code(file.readlines(), module_name=module_key, source_file=filename)
+                            MODULE_VARIABLES[module_key] = dict(variables)
+                            for imported_name, imported_value in MODULE_VARIABLES[module_key].items():
+                                if imported_name not in caller_vars:
+                                    caller_vars[imported_name] = copy.deepcopy(imported_value)
+                                    IMPORTED_VARIABLES.add(imported_name)
+                        finally:
+                            variables = caller_vars
                     loaded = True
                     break
                 except OSError as exc:
@@ -4039,6 +4308,9 @@ clear / time / version / stop / exit
 VALUES AND COMMANDS
 let <name> = <value>         Assign a value or string.
 del <name>                   Delete an existing variable and its type metadata.
+freeze <name>                Make an existing variable constant; later assignments/mutations are blocked.
+static <name>                Alias for freeze. bypass::static(name) explicitly unfreezes it.
+let variable(name_expr) = value  Dynamically allocate/update the variable named by name_expr.
 print version                Print the current Quark version (read-only built-in).
 print <items>                Print comma-separated items; `print shell x` executes x.
 math <expression>             Evaluate and return a restricted expression (silent).
@@ -4056,8 +4328,8 @@ let type item = int          Declare an explicit predefined/derived type.
 if <condition> then <command> Run a command when condition is true.
 go loop <condition> ... loop end
                               Repeat while condition is true (game loop remains an alias).
-break                         Exit the nearest enclosing loop.
-continue                      Skip to the next iteration of the nearest loop.
+break                         Exit the nearest loop; outside a loop, terminate the current function.
+continue                      Skip to the next iteration of the nearest enclosing loop.
 wait <seconds> / wait <file>  Pause / wait for audio duration.
 play <audio_file>             Play audio (requires pygame audio).
 read <file> / write ... / append ...  Read returns text; write/append modify files.
@@ -4083,6 +4355,8 @@ let v(index) = value           Assign an existing element.
 
 OBJECT-ORIENTED PROGRAMMING
 class Name(optional_args) ... class end
+case Name ... case end          Declare a struct-like record with default fields.
+let item = Name                 Construct a record using its field defaults.
   fn _init(args) ... fn end       Constructor; writes fields through _self.field.
   public fn method(args) ... fn end
 let obj = Name(args)              Construct an object.
@@ -4091,12 +4365,18 @@ print type obj                     Display `<class> ClassName` for objects.
 
 FUNCTIONS AND MODULES
 fn name(args) ... fn end       Declare a private function.
+global name                    Make assignments to name inside a function update shell scope.
 public fn name(args) ... fn end Export a module function.
 call name(args)                Call a function.
-return <value>                Set the function's result; body continues to fn end.
+return <value>                Set/replace the function result; execution continues to fn end.
+                                Use break to terminate a function early.
 return type <name>            Attach derived-type metadata to the returned value.
 let result = call name(args)   Store a function result.
-import <module>                Import a .qm/.qk module; `import cpp::name` translates name.cpp.
+import <module>                Import a .qm/.qk module into its own namespace.
+import module::fn              Import one public function as an unqualified function.
+import module::*               Import all public functions unqualified.
+import T::cpp module           Translate module.cpp and load it as a module.
+bypass::global                 Merge module and shell bindings into one scope (shell wins).
 
 PYTHON
 python print("Hello")         Run a one-line Python statement.
@@ -4120,7 +4400,8 @@ A case/setup function contains a nested `fn _keyword(...)` declaration.
 The nested override is not registered when the parent is merely declared.
 Calling the parent executes the nested declaration and activates the override.
 Example: fn print_case ... fn _print(_text) ... fn end ... fn end
-The underscore function changes only that command's command-form behavior.
+Underscore functions can override primitive keywords or introduce derived commands.
+Their parameters consume positional command tokens separated by spaces or commas.
 
 DIAGNOSTICS AND BYPASS
 error <message>                Emit a user-authored error (unverified).
@@ -4164,7 +4445,7 @@ Grouping:         ( )
 Vector/map indexing: v(index), map("key"), nested chains such as v(0)(2)
 
 C. KEYWORDS AND COMMAND FORMS
-let, print, math, random, input, read input, type, static, repeat, if, then, go loop,
+let, print, math, random, input, read input, type, static, freeze, repeat, if, then, go loop,
 loop end, break, continue, wait, play, time, clear, list, help, syntax, shell, script, run,
 call, fn, fn end, class, class end, return, private, public, import, read, write, append,
 to_string, to_int, test, translate,
@@ -4204,7 +4485,8 @@ text, except tokens reserved for parameters that follow it. Parameter order
 therefore controls how command arguments are divided.
 
 G. VALUES, VECTORS, HASHMAPS, OBJECTS, AND MODIFIABILITY
-`let` assigns variables. `[]` creates stack mode; `{}` creates queue mode.
+`let` assigns variables; `let variable(name_expr) = value` dynamically allocates a variable.
+`freeze name` makes a variable constant. `[]` creates stack mode; `{}` creates queue mode.
 `<key:value>` creates an insertion-ordered hashmap. `push`, `insert`, `remove`,
 `sort`, `find`, and `count` operate on maps. Both maps and vectors may contain
 other maps, vectors, or objects, and may be indexed through nested chains.
@@ -4298,13 +4580,14 @@ def interactive_shell():
                 qprint("Usage: script <name>, then enter source lines and finish with script end.")
                 continue
 
-            if user_input.startswith(("game loop", "traverse ", "class ")) or is_function_declaration(user_input):
+            if user_input.startswith(("game loop", "traverse ", "class ", "case ")) or is_function_declaration(user_input):
                 buffer = [user_input]
                 is_traverse = user_input.startswith("traverse ")
                 is_loop = user_input.startswith("game loop")
                 is_class = user_input.startswith("class ")
-                start_keyword = "traverse" if is_traverse else ("class" if is_class else ("game loop" if is_loop else "fn"))
-                end_keyword = "traverse end" if is_traverse else ("class end" if is_class else ("loop end" if is_loop else "fn end"))
+                is_case = user_input.startswith("case ")
+                start_keyword = "traverse" if is_traverse else ("case" if is_case else ("class" if is_class else ("game loop" if is_loop else "fn")))
+                end_keyword = "traverse end" if is_traverse else ("case end" if is_case else ("class end" if is_class else ("loop end" if is_loop else "fn end")))
                 depth = 1
 
                 while depth > 0:
@@ -4315,6 +4598,8 @@ def interactive_shell():
                     elif start_keyword == "game loop" and sub_line.startswith("game loop"):
                         depth += 1
                     elif (start_keyword == "class" and sub_line.startswith("class ") and sub_line != "class end" ):
+                        depth += 1
+                    elif (start_keyword == "case" and sub_line.startswith("case ") and sub_line != "case end"):
                         depth += 1
                     elif start_keyword == "traverse" and sub_line.startswith("traverse ") and sub_line != end_keyword:
                         depth += 1

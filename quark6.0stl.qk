@@ -12,6 +12,9 @@ print Math - Use 'call quark6.0stl::mathhelp' For More Info About This Specific 
 print Char - Use 'call quark6.0stl::charhelp' For More Info About This Specific Module
 print Random - Use 'call quark6.0stl::randomhelp' For More Info About This Specific Module
 print QuarkSaviour - Use 'call quark6.0stl::quarksaviourhelp' For More Info About This Specific Module
+print Algorithms - Use 'call quark6.0stl::algorithmshelp' For More Info
+print Statistics - Use 'call quark6.0stl::statisticshelp' For More Info
+print Numeric - Use 'call quark6.0stl::numerichelp' For More Info
 fn end
 
 # Vector Module - Module 1
@@ -34,25 +37,22 @@ fn end
 
 public fn stack_reverse(vec)
 let reverse = []
-traverse item : vec
-let a = vec.pop
-reverse.push(a)
-traverse end
+let index = vec.size
+game loop index > 0
+let index = math index - 1
+reverse.push(vec(index))
+loop end
 return reverse
 fn end
 
 public fn queue_reverse(vec)
-let size = vec.size
-let st = []
-traverse i=0, i<size, i+=1
-let a = vec.pop
-st.push(a)
-traverse end
-traverse i=0, i<size, i+=1
-let a = st.pop
-vec.push(a)
-traverse end
-return vec
+let reverse = []
+let index = vec.size
+game loop index > 0
+let index = math index - 1
+reverse.push(vec(index))
+loop end
+return reverse
 fn end
 
 public fn contains(vec, target)
@@ -65,7 +65,11 @@ return result
 fn end
 
 public fn copy(vec)
-return vec
+let result = []
+traverse item : vec
+result.push(item)
+traverse end
+return result
 fn end
 
 public fn lower_bound(vec, target)
@@ -468,24 +472,24 @@ bypass::error off
 fn end
 
 public fn int_input(text, val)
-bypass::warning(datatype) should be used before using this function for better performance
+bypass::warning(datatype) #should be used before using this function for better performance
 input text -> val
 if type val != integer then print Invalid Input, Please Enter A Valid Input!
-if type val != integer then call quarksaviour::int_input(text, val)
+if type val != integer then call int_input(text, val)
 fn end
 
 public fn string_input(text, val)
-bypass::warning(datatype) should be used before using this function for better performance
+bypass::warning(datatype) #should be used before using this function for better performance
 input text -> val
 if type val != string then print Invalid Input, Please Enter A Valid Input!
-if type val != string then call quarksaviour::int_input(text, val)
+if type val != string then call string_input(text, val)
 fn end
 
 public fn bool_input(text, val)
-bypass::warning(datatype) should be used before using this function for better performance
+bypass::warning(datatype) #should be used before using this function for better performance
 input text -> val
 if type val != boolean then print Invalid Input, Please Enter A Valid Input!
-if type val != boolean then call quarksaviour::int_input(text, val)
+if type val != boolean then call bool_input(text, val)
 fn end
 
 public fn general_disobey
@@ -499,4 +503,223 @@ print Reset Disobey Functions
 print int_input(), string_input(), bool_input() For Accepting Inputs Of Strictly The Specific Datatype
 print Check The File quark6.0stl.qk For More Info
 print QuarkSaviour Help End
+fn end
+
+# Algorithms Module - Module 7
+# General-purpose vector algorithms. Functions return values where possible
+# and avoid changing the input vector unless the function name says in-place.
+
+public fn linear_search(values, target)
+    let index = 0
+    let result = -1
+    let found = false
+    traverse item : values
+        if item == target then let result = index
+        if item == target then let found = true
+        if item == target then break
+        let index = math index + 1
+    traverse end
+    return result
+fn end
+
+public fn binary_search(values, target)
+    let low = 0
+    let length = values.size
+    let high = math length - 1
+    let result = -1
+    let found = false
+    game loop low <= high and found == false
+        let mid = to_int(math (low + high) / 2)
+        let current = values(mid)
+        if current == target then let result = mid
+        if current == target then let found = true
+        if current < target then let low = math mid + 1
+        if current > target then let high = math mid - 1
+    loop end
+    return result
+fn end
+
+public fn count_value(values, target)
+    let total = 0
+    traverse item : values
+        if item == target then let total = math total + 1
+    traverse end
+    return total
+fn end
+
+public fn vector_sum(values)
+    let total = 0
+    traverse item : values
+        let total = math total + item
+    traverse end
+    return total
+fn end
+
+public fn vector_min(values)
+    let length = values.size
+    let result = none
+    if length > 0 then let result = values(0)
+    traverse item : values
+        if item < result then let result = item
+    traverse end
+    return result
+fn end
+
+public fn vector_max(values)
+    let length = values.size
+    let result = none
+    if length > 0 then let result = values(0)
+    traverse item : values
+        if item > result then let result = item
+    traverse end
+    return result
+fn end
+
+public fn is_sorted(values)
+    let length = values.size
+    let result = true
+    let index = 1
+    game loop index < length and result == true
+        let previous = math index - 1
+        let current = values(index)
+        let prior = values(previous)
+        if current < prior then let result = false
+        let index = math index + 1
+    loop end
+    return result
+fn end
+
+public fn algorithmshelp
+    print Algorithms Module
+    print linear_search(values, target) - First matching index or -1
+    print binary_search(values, target) - Binary search on an ascending sorted vector
+    print count_value(values, target) - Number of matching elements
+    print vector_sum(values) - Sum of numeric elements
+    print vector_min(values), vector_max(values) - Minimum and maximum (none for empty vectors)
+    print is_sorted(values) - Check ascending order
+fn end
+
+# Statistics Module - Module 8
+# Population statistics for numeric vectors.
+
+public fn mean(values)
+    let length = values.size
+    if length == 0 then return none
+    let total = 0
+    traverse item : values
+        let total = math total + item
+    traverse end
+    return math total / length
+fn end
+
+public fn median(values)
+    let length = values.size
+    if length == 0 then return none
+    let ordered = []
+    traverse item : values
+        ordered.push(item)
+    traverse end
+    ordered.sort
+    let ordered_length = ordered.size
+    let middle = to_int(math ordered_length / 2)
+    let result = none
+    if ordered_length % 2 == 1 then let result = ordered(middle)
+    if ordered_length % 2 == 0 then let previous = math middle - 1
+    if ordered_length % 2 == 0 then let left = ordered(previous)
+    if ordered_length % 2 == 0 then let right = ordered(middle)
+    if ordered_length % 2 == 0 then let result = math (left + right) / 2
+    return result
+fn end
+
+public fn variance(values)
+    let length = values.size
+    if length == 0 then return none
+    let average_total = 0
+    traverse average_item : values
+        let average_total = math average_total + average_item
+    traverse end
+    let average = math average_total / length
+    let total = 0
+    traverse item : values
+        let difference = math item - average
+        let total = math total + difference * difference
+    traverse end
+    return math total / length
+fn end
+
+public fn standard_deviation(values)
+    let length = values.size
+    if length == 0 then return none
+    let average_total = 0
+    traverse average_item : values
+        let average_total = math average_total + average_item
+    traverse end
+    let average = math average_total / length
+    let total = 0
+    traverse item : values
+        let difference = math item - average
+        let total = math total + difference * difference
+    traverse end
+    let variance_value = math total / length
+    return native.sqrt(variance_value)
+fn end
+
+public fn statisticshelp
+    print Statistics Module
+    print mean(values) - Arithmetic mean
+    print median(values) - Median; input vector is not modified
+    print variance(values) - Population variance (divides by N)
+    print standard_deviation(values) - Population standard deviation
+fn end
+
+# Numeric Module - Module 9
+# Convenience wrappers for native numeric operations.
+
+public fn clamp(value, low, high)
+    return native.clamp(value, low, high)
+fn end
+
+public fn lerp(start, finish, amount)
+    return native.lerp(start, finish, amount)
+fn end
+
+public fn sign(value)
+    return native.sign(value)
+fn end
+
+public fn isfinite(value)
+    return native.isfinite(value)
+fn end
+
+public fn isinf(value)
+    return native.isinf(value)
+fn end
+
+public fn isnan(value)
+    return native.isnan(value)
+fn end
+
+public fn gcd(a, b)
+    return native.gcd(a, b)
+fn end
+
+public fn lcm(a, b)
+    return native.lcm(a, b)
+fn end
+
+public fn comb(n, r)
+    return native.comb(n, r)
+fn end
+
+public fn perm(n, r)
+    return native.perm(n, r)
+fn end
+
+public fn numerichelp
+    print Numeric Module
+    print clamp(value, low, high) - Restrict a value to an inclusive interval
+    print lerp(start, finish, amount) - Linear interpolation
+    print sign(value) - Returns -1, 0, or 1
+    print isfinite(value), isinf(value), isnan(value) - Floating-point classification
+    print gcd(a,b), lcm(a,b), comb(n,r), perm(n,r) - Integer number theory
 fn end
